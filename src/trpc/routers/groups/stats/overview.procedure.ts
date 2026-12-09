@@ -3,6 +3,7 @@ import {
   getGroup,
   getGroupExpenses,
 } from '@/lib/api'
+import { getMonthlyBudgetSummary } from '@/lib/monthly-budget'
 import { getMonthlyCategorySpending } from '@/lib/monthly-spending'
 import {
   filterExpensesByDateRange,
@@ -36,6 +37,7 @@ export const getStatsOverviewProcedure = baseProcedure
     }),
   )
   .query(async ({ input: { groupId, participantId, from, to } }) => {
+    const now = new Date()
     // getGroupExpenses and getActiveRecurringExpenses both materialize due
     // recurring frames; run them sequentially so the two passes don't race
     // each other (the second is a no-op once the first has materialized).
@@ -49,6 +51,11 @@ export const getStatsOverviewProcedure = baseProcedure
     const participants = group?.participants ?? []
 
     return {
+      monthlyBudget: group && {
+        ...getMonthlyBudgetSummary(allExpenses, group.monthlyBudget, now),
+        currency: group.currency,
+        currencyCode: group.currencyCode,
+      },
       totalGroupSpendings: getTotalGroupSpending(expenses),
       totalParticipantSpendings:
         participantId !== undefined

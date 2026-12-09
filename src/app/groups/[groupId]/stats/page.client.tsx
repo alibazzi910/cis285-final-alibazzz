@@ -25,7 +25,8 @@ import { useActiveUser } from '@/lib/hooks'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { MonthlyBudgetCard } from './monthly-budget-card'
 
 export function TotalsPageClient() {
   const t = useTranslations('Stats')
@@ -38,17 +39,47 @@ export function TotalsPageClient() {
   const [customRange, setCustomRange] = useState<StatsRange>({})
   const range = resolveStatsRange(period, customRange)
 
-  const { data } = trpc.groups.stats.overview.useQuery({
+  const { data, isError, refetch } = trpc.groups.stats.overview.useQuery({
     groupId,
     participantId,
     from: range.from,
     to: range.to,
   })
 
+  useEffect(() => {
+    const nextBoundary = () => {
+      const now = new Date()
+      return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
+    }
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = (boundary: number) => {
+      const remaining = boundary - Date.now()
+      // Browser timers are limited to a signed 32-bit delay.
+      timer = setTimeout(
+        () => {
+          if (Date.now() < boundary) {
+            schedule(boundary)
+            return
+          }
+          void refetch()
+          schedule(nextBoundary())
+        },
+        Math.max(0, Math.min(remaining, 2_147_483_647)),
+      )
+    }
+    schedule(nextBoundary())
+    return () => clearTimeout(timer)
+  }, [refetch])
+
   const currency = group ? getCurrencyFromGroup(group) : undefined
 
   return (
     <>
+      <MonthlyBudgetCard
+        groupId={groupId}
+        summary={data?.monthlyBudget}
+        isError={isError}
+      />
       <StatsRangeSelector
         period={period}
         customRange={customRange}

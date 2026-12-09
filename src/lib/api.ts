@@ -1,13 +1,17 @@
 import {
   ActivityType,
   Expense,
+  Prisma,
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
+import { getMonthlyBudgetMinorUnits } from '@/lib/monthly-budget'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
 import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
+import { getCurrencyFromGroup } from '@/lib/utils'
+import { TRPCError } from '@trpc/server'
 
 // Re-exported for backwards compatibility with existing server-side importers.
 export { randomId }
@@ -360,40 +364,99 @@ export async function updateGroup(
   participantId?: string,
 ) {
   const existingGroup = await getGroup(groupId)
-  if (!existingGroup) throw new Error('Invalid group ID')
+  if (!existingGroup) throw new TRPCError({ code: 'NOT_FOUND' })
 
-  await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
+  const { monthlyBudget, monthlyBudgetCurrency, currencyCode, currency } =
+    groupFormValues
+  const nextCurrencyCode =
+    currencyCode === undefined ? existingGroup.currencyCode : currencyCode
+  const changesCurrencyCode =
+    (nextCurrencyCode || '') !== (existingGroup.currencyCode || '')
+  if (
+    changesCurrencyCode &&
+    (monthlyBudget === undefined
+      ? existingGroup.monthlyBudget
+      : monthlyBudget) !== null
+  ) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'monthlyBudgetClearForCurrency',
+    })
+  }
 
-  return prisma.group.update({
-    where: { id: groupId },
-    data: {
-      name: groupFormValues.name,
-      information: groupFormValues.information,
-      currency: groupFormValues.currency,
-      currencyCode: groupFormValues.currencyCode,
-      participants: {
-        deleteMany: existingGroup.participants.filter(
-          (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),
-        ),
-        updateMany: groupFormValues.participants
-          .filter((participant) => participant.id !== undefined)
-          .map((participant) => ({
-            where: { id: participant.id },
-            data: {
-              name: participant.name,
-            },
-          })),
-        createMany: {
-          data: groupFormValues.participants
-            .filter((participant) => participant.id === undefined)
+  let budgetMinorUnits: number | null | undefined =
+    monthlyBudget === null ? null : undefined
+  if (typeof monthlyBudget === 'string') {
+    if (
+      !monthlyBudgetCurrency ||
+      (monthlyBudgetCurrency.currencyCode || '') !==
+        (existingGroup.currencyCode || '') ||
+      monthlyBudgetCurrency.currency !== existingGroup.currency
+    ) {
+      throw new TRPCError({ code: 'CONFLICT', message: 'monthlyBudgetStale' })
+    }
+
+    budgetMinorUnits = getMonthlyBudgetMinorUnits(
+      monthlyBudget,
+      getCurrencyFromGroup({ currency, currencyCode: nextCurrencyCode }),
+    )
+    if (budgetMinorUnits === undefined) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'monthlyBudgetInvalid',
+      })
+    }
+  }
+
+  try {
+    // Prisma performs the nested participant and activity writes atomically.
+    return await prisma.group.update({
+      where: {
+        id: groupId,
+        currency: existingGroup.currency,
+        currencyCode: existingGroup.currencyCode,
+        monthlyBudget: existingGroup.monthlyBudget,
+      },
+      data: {
+        name: groupFormValues.name,
+        information: groupFormValues.information,
+        currency,
+        currencyCode,
+        monthlyBudget: budgetMinorUnits,
+        activities: {
+          create: {
+            id: randomId(),
+            activityType: ActivityType.UPDATE_GROUP,
+            participantId,
+          },
+        },
+        participants: {
+          deleteMany: existingGroup.participants.filter(
+            (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),
+          ),
+          updateMany: groupFormValues.participants
+            .filter((participant) => participant.id !== undefined)
             .map((participant) => ({
-              id: randomId(),
-              name: participant.name,
+              where: { id: participant.id },
+              data: { name: participant.name },
             })),
+          createMany: {
+            data: groupFormValues.participants
+              .filter((participant) => participant.id === undefined)
+              .map(({ name }) => ({ id: randomId(), name })),
+          },
         },
       },
-    },
-  })
+    })
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2025'
+    ) {
+      throw new TRPCError({ code: 'CONFLICT', message: 'monthlyBudgetStale' })
+    }
+    throw error
+  }
 }
 
 export async function getGroup(groupId: string) {

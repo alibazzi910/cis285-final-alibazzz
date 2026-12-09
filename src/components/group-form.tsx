@@ -40,6 +40,7 @@ import {
   groupFormSchema,
   GroupFormValues,
 } from '@/lib/schemas'
+import { formatAmountAsDecimal, getCurrencyFromGroup } from '@/lib/utils'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Save, Trash2 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -71,6 +72,10 @@ export function GroupForm({
 }: Props) {
   const locale = useLocale()
   const t = useTranslations('GroupForm')
+  const [budgetCurrency, setBudgetCurrency] = useState(
+    () =>
+      group && { currency: group.currency, currencyCode: group.currencyCode },
+  )
   const form = useForm<GroupFormValues>({
     resolver: zodResolver(groupFormSchema),
     defaultValues: group
@@ -80,6 +85,13 @@ export function GroupForm({
           currency: group.currency ?? '',
           currencyCode: group.currencyCode ?? '',
           participants: group.participants,
+          monthlyBudget:
+            group.monthlyBudget === null
+              ? null
+              : formatAmountAsDecimal(
+                  group.monthlyBudget,
+                  getCurrencyFromGroup(group),
+                ),
         }
       : {
           name: '',
@@ -137,11 +149,49 @@ export function GroupForm({
           } else {
             sendEvent({ event: 'group: create', props: {} }, `/groups`)
           }
-          await onSubmit(
-            values,
-            group?.participants.find((p) => p.name === activeUser)?.id ??
-              undefined,
-          )
+          const monthlyBudget =
+            group && form.getFieldState('monthlyBudget').isDirty
+              ? values.monthlyBudget
+              : undefined
+          try {
+            await onSubmit(
+              {
+                ...values,
+                monthlyBudget,
+                monthlyBudgetCurrency:
+                  typeof monthlyBudget === 'string'
+                    ? budgetCurrency
+                    : undefined,
+              },
+              group?.participants.find((p) => p.name === activeUser)?.id ??
+                undefined,
+            )
+            if (group) {
+              setBudgetCurrency({
+                currency: values.currency,
+                currencyCode: values.currencyCode ?? null,
+              })
+              if (monthlyBudget !== undefined) {
+                form.resetField('monthlyBudget', {
+                  defaultValue: monthlyBudget,
+                })
+              }
+            }
+          } catch (error) {
+            if (!group) throw error
+            const message = error instanceof Error ? error.message : ''
+            if (
+              [
+                'monthlyBudgetInvalid',
+                'monthlyBudgetClearForCurrency',
+                'monthlyBudgetStale',
+              ].includes(message)
+            ) {
+              form.setError('monthlyBudget', { message })
+            } else {
+              form.setError('root', { message: t('saveError') })
+            }
+          }
         })}
       >
         <Card className="mb-4">
@@ -153,7 +203,7 @@ export function GroupForm({
               control={form.control}
               name="name"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="col-span-1">
                   <FormLabel>{t('NameField.label')}</FormLabel>
                   <FormControl>
                     <Input
@@ -174,7 +224,7 @@ export function GroupForm({
               control={form.control}
               name="currencyCode"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="col-span-1">
                   <FormLabel>{t('CurrencyCodeField.label')}</FormLabel>
                   <CurrencySelector
                     currencies={defaultCurrencyList(
@@ -213,7 +263,10 @@ export function GroupForm({
               control={form.control}
               name="currency"
               render={({ field }) => (
-                <FormItem hidden={!!form.watch('currencyCode')?.length}>
+                <FormItem
+                  className="col-span-1"
+                  hidden={!!form.watch('currencyCode')?.length}
+                >
                   <FormLabel>{t('CurrencyField.label')}</FormLabel>
                   <FormControl>
                     <Input
@@ -231,7 +284,41 @@ export function GroupForm({
               )}
             />
 
-            <div className="col-span-2">
+            {group && budgetCurrency && (
+              <FormField
+                control={form.control}
+                name="monthlyBudget"
+                render={({ field }) => (
+                  <FormItem className="col-span-1">
+                    <FormLabel>
+                      {t('MonthlyBudget.label', {
+                        currency:
+                          budgetCurrency.currencyCode ||
+                          budgetCurrency.currency,
+                      })}
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        className="text-base"
+                        inputMode="decimal"
+                        maxLength={32}
+                        value={field.value ?? ''}
+                        onChange={(event) =>
+                          field.onChange(event.target.value || null)
+                        }
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t('MonthlyBudget.description')}
+                    </FormDescription>
+                    <FormMessage role="alert" />
+                  </FormItem>
+                )}
+              />
+            )}
+
+            <div className="sm:col-span-2">
               <FormField
                 control={form.control}
                 name="information"
@@ -380,6 +467,11 @@ export function GroupForm({
             </div>
           </CardContent>
         </Card>
+        {form.formState.errors.root?.message && (
+          <p role="alert" className="text-sm text-destructive">
+            {form.formState.errors.root.message}
+          </p>
+        )}
         <div className="flex mt-4 gap-2">
           <SubmitButton
             loadingContent={t(group ? 'Settings.saving' : 'Settings.creating')}

@@ -111,6 +111,11 @@
     }
   },
   "GroupForm": {
+    "saveError": "Could not save the group. Please try again.",
+    "MonthlyBudget": {
+      "label": "Monthly budget ({currency})",
+      "description": "Optional. Leave blank to remove the budget."
+    },
     "title": "Group information",
     "NameField": {
       "label": "Group name",
@@ -358,6 +363,19 @@
     }
   },
   "Stats": {
+    "MonthlyBudget": {
+      "title": "Monthly budget",
+      "month": "{month} (UTC)",
+      "spent": "Spent",
+      "budget": "Budget",
+      "remaining": "Remaining",
+      "used": "{percent} used",
+      "over": "Over budget by {amount}",
+      "reached": "Budget reached",
+      "unset": "No monthly budget set.",
+      "edit": "Set a monthly budget",
+      "error": "Could not load the monthly budget."
+    },
     "title": "Stats",
     "range": {
       "label": "Period",
@@ -487,6 +505,9 @@
     }
   },
   "SchemaErrors": {
+    "monthlyBudgetInvalid": "Enter a positive amount within the supported range using your currency’s decimal precision.",
+    "monthlyBudgetClearForCurrency": "Clear the monthly budget before changing the group currency.",
+    "monthlyBudgetStale": "Group settings changed. Reload the page and try again.",
     "min1": "Enter at least one character.",
     "min2": "Enter at least two characters.",
     "max5": "Enter at most five characters.",
