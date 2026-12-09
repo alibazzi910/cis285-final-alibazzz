@@ -1,0 +1,76 @@
+@startuml
+title Existing application architecture
+skinparam componentStyle rectangle
+actor "Browser" as Browser
+package "Next.js App Router" {
+  component "Root layout\nsrc/app/layout.tsx" as Layout
+  component "Group route layout and context\nsrc/app/groups/[groupId]/layout.tsx\nsrc/app/groups/[groupId]/layout.client.tsx\nsrc/app/groups/[groupId]/current-group-context.tsx" as GroupLayout
+  component "Add Expense page\nsrc/app/groups/[groupId]/expenses/create/page.tsx" as ExpensePage
+  component "Stats page\nsrc/app/groups/[groupId]/stats/page.tsx" as StatsPage
+  component "Group Edit page\nsrc/app/groups/[groupId]/edit/page.tsx" as EditPage
+  component "Expense React components\nsrc/app/groups/[groupId]/expenses/create-expense-form.tsx\nsrc/app/groups/[groupId]/expenses/expense-form.tsx" as ExpenseForm
+  component "Stats React components\nsrc/app/groups/[groupId]/stats/page.client.tsx\nsrc/app/groups/[groupId]/stats/monthly-spending.tsx" as Stats
+  component "Edit React components\nsrc/app/groups/[groupId]/edit/edit-group.tsx\nsrc/components/group-form.tsx" as Edit
+  component "tRPC HTTP handler\nsrc/app/api/trpc/[trpc]/route.ts" as Handler
+}
+component "tRPC React client and provider\nsrc/trpc/client.tsx" as Client
+package "tRPC routers and procedures" {
+  component "Context and base procedure\nsrc/trpc/init.ts" as Init
+  component "App router\nsrc/trpc/routers/_app.ts" as App
+  component "Groups router\nsrc/trpc/routers/groups/index.ts" as Groups
+  component "Group settings procedures\nsrc/trpc/routers/groups/get.procedure.ts\nsrc/trpc/routers/groups/getDetails.procedure.ts\nsrc/trpc/routers/groups/update.procedure.ts" as GroupSettings
+  component "Categories router\nsrc/trpc/routers/categories/index.ts" as Categories
+  component "Expenses router and create procedure\nsrc/trpc/routers/groups/expenses/index.ts\nsrc/trpc/routers/groups/expenses/create.procedure.ts" as Expenses
+  component "Stats router and overview procedure\nsrc/trpc/routers/groups/stats/index.ts\nsrc/trpc/routers/groups/stats/overview.procedure.ts" as StatsRouter
+}
+package "Shared library and persistence" {
+  component "Zod schemas\nsrc/lib/schemas.ts" as Schemas
+  component "Money helpers\nsrc/lib/utils.ts\nsrc/lib/currency.ts" as Money
+  component "Stats date selection\nsrc/app/groups/[groupId]/stats/stats-range.ts" as Range
+  component "Stats aggregation\nsrc/lib/totals.ts\nsrc/lib/monthly-spending.ts" as Aggregation
+  component "Group and expense data access\nsrc/lib/api.ts" as API
+  component "Prisma Client + PrismaPg adapter\nsrc/lib/prisma.ts" as Prisma
+  artifact "Generated Prisma Client\nsrc/generated/prisma/client.ts" as Generated
+  artifact "prisma/schema.prisma" as Schema
+  database "PostgreSQL" as DB
+}
+Browser --> Layout : requests and hydrates pages
+Layout --> GroupLayout : wraps group routes
+GroupLayout --> ExpensePage : renders route content
+GroupLayout --> StatsPage
+GroupLayout --> EditPage
+GroupLayout --> Client : groups.get
+Stats ..> GroupLayout : reads current group context
+Edit ..> GroupLayout : reads current group context
+Layout --> Client : mounts TRPCProvider
+ExpensePage --> ExpenseForm
+StatsPage --> Stats
+EditPage --> Edit
+ExpenseForm --> Client : queries and mutation
+Stats --> Client : overview query
+Edit --> Client : getDetails and update
+ExpenseForm --> Schemas : form resolver
+Edit --> Schemas : form resolver
+ExpenseForm --> Money : minor-unit conversion
+Stats --> Money : resolves group currency
+Stats --> Range : resolves selected range
+Client --> Handler : HTTP batch with SuperJSON
+Handler --> App : dispatch
+Handler --> Init : creates context
+App --> Groups
+App --> Categories
+Groups --> Expenses
+Groups --> StatsRouter
+Groups --> GroupSettings
+GroupSettings --> API : group reads and writes
+GroupSettings --> Schemas : update input validation
+Categories --> API : category list
+Expenses --> Schemas : create input validation
+Expenses --> API : createExpense
+StatsRouter --> API : group and expense reads
+StatsRouter --> Aggregation : derives overview
+API --> Prisma : queries and writes
+Prisma ..> Generated : imports PrismaClient
+Generated ..> Schema : generated from schema
+Prisma --> DB : SQL via pg
+@enduml

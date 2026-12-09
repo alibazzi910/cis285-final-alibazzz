@@ -1,0 +1,82 @@
+@startuml
+title F3 proposed monthly budget flow
+actor "Group visitor" as Visitor
+participant "EditGroup / GroupForm" as Edit
+participant "Stats page.client.tsx" as Stats
+participant "tRPC client / Next.js API route" as RPC
+participant "Groups procedures\ngetDetails / update / stats.overview" as Procedures
+participant "src/lib/api.ts" as API
+participant "src/lib/prisma.ts" as Prisma
+database "PostgreSQL" as DB
+
+Visitor -> Edit : Open Edit Group
+Edit -> RPC : groups.getDetails(groupId)
+RPC -> Procedures : getDetails
+Procedures -> API : getGroup and participant usage
+API -> Prisma : read group and participant usage
+Prisma -> DB : SELECT
+DB --> Prisma : rows
+Prisma --> API : results
+API --> Procedures : group and participant usage
+Procedures --> RPC : details (includes monthlyBudget)
+RPC --> Edit : prefill budget or show blank
+
+Visitor -> Edit : Enter budget or clear it, then save
+Edit -> RPC : groups.update(groupId, groupFormValues)
+RPC -> Procedures : validate optional nullable decimal text
+alt Invalid input shape
+  Procedures --> RPC : BAD_REQUEST
+  RPC --> Edit : show error
+else Input shape valid
+  Procedures -> API : updateGroup
+  API -> Prisma : read group and current currency settings
+  Prisma -> DB : SELECT
+  DB --> Prisma : current group
+  Prisma --> API : group
+  API -> API : validate amount, precision and currency context
+  alt Missing group, invalid amount or conflicting currency edit
+    API --> Procedures : validation or conflict error
+    Procedures --> RPC : tRPC error
+    RPC --> Edit : show error
+  else Valid update
+    API -> Prisma : transactional group update and activity
+    Prisma -> DB : guarded UPDATE Group (budget in minor units)
+    DB --> Prisma : updated group or conflict
+    alt Concurrent budget or currency change
+      Prisma --> API : no matching row; roll back
+      API --> Procedures : conflict
+      Procedures --> RPC : CONFLICT
+      RPC --> Edit : reload settings and show conflict
+    else Update saved
+      Prisma -> DB : INSERT UPDATE_GROUP activity and commit
+      DB --> Prisma : committed
+      Prisma --> API : success
+      API --> Procedures : success
+      Procedures --> RPC : success
+      RPC --> Edit : invalidate groups cache
+    end
+  end
+end
+
+Visitor -> Stats : Open Stats or change date filter
+note over Stats : Also refresh at UTC month rollover.
+Stats -> RPC : groups.stats.overview(groupId, participantId, from, to)
+RPC -> Procedures : overview
+Procedures -> API : existing group, expenses and recurring reads
+API -> Prisma : materialize due occurrences and read stats data
+Prisma -> DB : existing recurring operations and SELECTs
+DB --> Prisma : results
+Prisma --> API : group and expense data
+API --> Procedures : group, all expenses and active recurring data
+Procedures -> Procedures : derive UTC month and sum signed non-reimbursements
+Procedures -> Procedures : apply selected range for existing stats
+Procedures --> RPC : overview plus monthlyBudget summary
+RPC --> Stats : group currency, month, budget and spent
+alt Budget unset
+  Stats --> Visitor : show spending and Edit Group link
+else Spending greater than budget
+  Stats --> Visitor : show warning and excess amount
+else Spending at or below budget
+  Stats --> Visitor : show reached status or remaining amount
+end
+@enduml
