@@ -7,7 +7,12 @@ export const updateGroupProcedure = baseProcedure
   .input(
     z.object({
       groupId: z.string().min(1),
-      groupFormValues: groupFormSchema,
+      groupFormValues: groupFormSchema.refine(
+        ({ monthlyBudget, monthlyBudgetCurrency }) =>
+          typeof monthlyBudget !== 'string' ||
+          monthlyBudgetCurrency !== undefined,
+        { path: ['monthlyBudgetCurrency'], message: 'monthlyBudgetStale' },
+      ),
       participantId: z.string().optional(),
     }),
   )

@@ -23,7 +23,7 @@ export function filterExpensesByDateRange<T extends { expenseDate: Date }>(
 }
 
 export function getTotalGroupSpending(
-  expenses: NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>,
+  expenses: Pick<Expense, 'amount' | 'isReimbursement'>[],
 ): number {
   return expenses.reduce(
     (total, expense) =>

@@ -5,12 +5,25 @@ import * as z from 'zod'
 export const GROUP_INFORMATION_MAX = 10_000
 export const EXPENSE_NOTES_MAX = 5_000
 
+export const monthlyBudgetInputSchema = z
+  .string()
+  .trim()
+  .max(32, 'monthlyBudgetInvalid')
+  .regex(/^\d+(?:[.,]\d+)?$/, 'monthlyBudgetInvalid')
+
 export const groupFormSchema = z
   .object({
     name: z.string().min(2, 'min2').max(50, 'max50'),
     information: z.string().max(GROUP_INFORMATION_MAX, 'max10000').optional(),
     currency: z.string().min(1, 'min1').max(5, 'max5'),
     currencyCode: z.union([z.string().length(3).nullish(), z.literal('')]), // ISO-4217 currency code
+    monthlyBudget: monthlyBudgetInputSchema.nullish(),
+    monthlyBudgetCurrency: z
+      .object({
+        currency: z.string().min(1).max(5),
+        currencyCode: z.string().nullable(),
+      })
+      .optional(),
     participants: z
       .array(
         z.object({

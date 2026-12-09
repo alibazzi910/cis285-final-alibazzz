@@ -1,42 +1,64 @@
-# CIS 285 Final Project Starter (Spliit)
+# CIS 285 Final Project — Monthly Budget
 
-This repository is the **starter template** for the CIS 285 Software Engineering Tools final project at the University of Michigan–Dearborn. It contains [Spliit](https://github.com/spliit-app/spliit) (MIT License, by Sebastien Castiel and contributors), copied from upstream commit [`f293974`](https://github.com/spliit-app/spliit/commit/f293974bb3f0da063c1ced76a4abeb48eddee1e3) (Nov 12, 2026), plus a dev container set up for GitHub Codespaces.
+- **Student** — Ali Bazzi
+- **Uniqname** — `alibazzz`
+- **Selected feature** — F3 — Monthly Budget
+- **Demonstration video URL** — **[PLACEHOLDER — insert the demonstration video URL here]**
 
-## Students: getting started
+This project extends Spliit, an open-source expense sharing application from Sebastien Castiel and contributors. The upstream documentation is included below. See the [MIT License](LICENSE).
 
-1. Click **Use this template → Create a new repository**. Name it `cis285-final-<uniqname>` and make it **Public**.
-2. In your new repository, click **Code → Codespaces → Create codespace on main**. The first build takes 5–8 minutes.
-3. **Wait for setup to finish.** The terminal appears before setup is done; dependencies and database migrations keep installing in the background (watch it with `Ctrl+Shift+P` → **Codespaces: View Creation Log**). If you see `next: not found`, setup is still running — wait a few minutes and try again. When setup finishes, the app starts automatically (`npm run dev`). Open port **3000** from the **Ports** tab.
-4. Follow the final project instructions on Canvas.
+## Feature
 
-**Do not modify the `.devcontainer/` folder or the existing migrations in `prisma/migrations/`.** The instructor grades by creating a Codespace on your `main` branch with exactly this configuration.
+A group can set, change, or remove one monthly budget in **Settings**. The **Stats** page shows group spending, the budget, percentage used, and the remaining amount. It highlights overspending and shows the excess. The card always uses the current UTC calendar month, even when a different Stats date range is selected. Spending excludes reimbursements and includes income as an offset. An unset budget still shows the month’s spending and links to Settings.
 
-### Troubleshooting
+## Launch in a fresh GitHub Codespace
 
-| Problem | Fix |
-| --- | --- |
-| `next: not found` | Setup is still running or was interrupted. Wait a few minutes, or run `npm install`, then `npm run dev`. |
-| Browser shows **HTTP ERROR 502** | The port was forwarded before the app was ready. Make sure `npm run dev` is running, then in the **Ports** tab right-click port 3000 → **Stop Forwarding Port**, add port 3000 again, and open the new link. |
-| First page load is very slow | Next.js compiles each page on first visit (30–60 s on a 2-core Codespace). Refresh after a minute. |
+1. Open the project repository on GitHub and select the branch containing the final project files. For grading, use `main` once the final project is on that branch.
+2. Click **Code → Codespaces → Create codespace** for the selected branch.
+3. Wait for setup to finish. The dev container starts PostgreSQL, installs dependencies, applies Prisma migrations, seeds the demo, and starts Next.js on port **3000**. To follow progress, open **Codespaces: View Creation Log** from the Command Palette.
+4. Open port **3000** from the **Ports** tab. If setup is complete and the app is stopped, run `npm run dev` in the terminal. The first visit can be slow while Next.js compiles the page.
 
-### What the dev container does
+## Seed and demonstrate the feature
 
-- Runs two containers: the app (Node 24) and PostgreSQL 17. The database is at `localhost:5432` (user `postgres`, password `1234`).
-- Creates `.env` from `.env.example` and sets `BASE_URL` to the Codespace's public URL.
-- Runs `npm ci`. Spliit's `postinstall` script then applies **all** Prisma migrations, including any you add.
-- Runs `npm run seed:demo` **if your `package.json` defines it**. Your final project must define it, creating the demo group `final-demo`.
-- Starts the dev server on port 3000.
-
-### Useful commands
+Run this from the repository root to create or restore the demo data:
 
 ```bash
-npm run dev                              # start the app (already running after setup)
-npm test                                 # Jest unit tests
-npm run check-types                      # TypeScript
-npm run lint                             # oxlint
-npx prisma migrate dev --name <name>     # create a new migration after changing prisma/schema.prisma
-npx prisma studio                        # browse the database
+npm run seed:demo
 ```
+
+The seed uses the fixed group ID `final-demo`. Rerunning it restores the sample budget and expenses without creating duplicate demo records.
+
+1. Open `/groups/final-demo` on the forwarded port. If prompted to select an active participant, accept the default or select a participant and save.
+2. Open **Stats**, or go directly to `/groups/final-demo/stats`. The demo shows **$560 spent of $500**, **112% used**, and **Over budget by $60**.
+3. In **Settings**, change the monthly budget to **700** and save. Return to **Stats** and refresh. The card shows **80% used** and **$140 remaining**.
+4. Clear the budget field and save. Return to **Stats** to see the same spending and the link for setting a budget. Rerun the seed to restore the overspending example.
+
+## Verification
+
+```bash
+npm test
+npm run check-types
+npm run lint
+npx prisma migrate status
+```
+
+| Check | Result |
+| --- | --- |
+| Jest | 538 tests and 44 suites passed, with zero failures. |
+| TypeScript | Passed with no diagnostics. |
+| Lint | Exit code 0 with warnings. |
+| Prisma | The F3 migration was applied. All 29 migrations are up to date. |
+| Demo seed | Two runs produced the same group, two participants, five expenses, and nine shares. |
+| Chromium | Both demo routes loaded. Budget changes, removal, overspending warnings, and persistence after refresh were verified. |
+
+## Project documents
+
+- [Architecture diagram](design/final/architecture.puml)
+- [Data model diagram](design/final/data-model.puml)
+- [Monthly budget sequence diagram](design/final/sequence.puml)
+- [Feature plan](docs/final/feature-plan.md)
+- [Test results and file inventory](docs/final/test-results.md)
+- [AI log](AI_LOG.md)
 
 ---
 
