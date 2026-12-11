@@ -3,7 +3,7 @@
 - **Student** — Ali Bazzi
 - **Uniqname** — `alibazzz`
 - **Selected feature** — F3 — Monthly Budget
-- **Demonstration video URL** — ** ----- **
+- **Demonstration video URL** — ** https://youtu.be/VeRiqKB6j14 **
 
 This project extends Spliit, an open-source expense sharing application from Sebastien Castiel and contributors. The upstream documentation is included below. See the [MIT License](LICENSE).
 
